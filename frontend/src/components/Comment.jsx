@@ -1,55 +1,42 @@
 import { useState } from "react";
 import { createComment, likeComment } from "../api";
+import Avatar from "./Avatar";
+import { timeAgo } from "../utils";
 
 function Comment({ comment, postId, onCommentAdded }) {
   const [commentData, setCommentData] = useState(comment);
+  const [liked, setLiked] = useState(false);
   const [showReplyForm, setShowReplyForm] = useState(false);
-  const [replyUsername, setReplyUsername] = useState("");
+  const [replyUsername, setReplyUsername] = useState(() => localStorage.getItem("playto-name") || "");
   const [replyContent, setReplyContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [liking, setLiking] = useState(false);
-  const [likeUsername, setLikeUsername] = useState("");
 
   const handleLike = async () => {
     setLiking(true);
     try {
-      const res = await likeComment(commentData.id, likeUsername || "Anonymous");
-      if (res.data.liked) {
-        setCommentData({ ...commentData, like_count: (commentData.like_count || 0) + 1 });
-      } else {
-        setCommentData({ ...commentData, like_count: Math.max(0, (commentData.like_count || 0) - 1) });
-      }
-      setLikeUsername("");
+      const res = await likeComment(commentData.id, replyUsername.trim() || "Anonymous");
+      setLiked(Boolean(res.data.liked));
+      setCommentData((c) => ({
+        ...c,
+        like_count: Math.max(0, (c.like_count || 0) + (res.data.liked ? 1 : -1)),
+      }));
     } catch (error) {
       console.error("Error liking comment:", error);
     }
     setLiking(false);
   };
 
-  const handleReply = async () => {
+  const handleReply = async (e) => {
+    e.preventDefault();
     if (!replyContent.trim()) return;
-
     setSubmitting(true);
     try {
-      const res = await createComment(postId, replyContent, replyUsername || "Anonymous", commentData.id);
-      
-      // Add reply to local state instead of refreshing
-      const newReply = {
-        id: Math.random(),
-        author: replyUsername || "Anonymous",
-        content: replyContent,
-        created_at: new Date().toISOString(),
-        replies: [],
-        like_count: 0
-      };
-      setCommentData({
-        ...commentData,
-        replies: [...(commentData.replies || []), newReply]
-      });
-      
+      await createComment(postId, replyContent.trim(), replyUsername.trim() || "Anonymous", commentData.id);
+      if (replyUsername.trim()) localStorage.setItem("playto-name", replyUsername.trim());
       setReplyContent("");
-      setReplyUsername("");
       setShowReplyForm(false);
+      if (onCommentAdded) await onCommentAdded();
     } catch (error) {
       console.error("Error replying to comment:", error);
     }
@@ -57,80 +44,55 @@ function Comment({ comment, postId, onCommentAdded }) {
   };
 
   return (
-    <div className="ml-4 mb-3 border-l-2 border-gray-300 pl-3">
-      <p className="text-sm font-semibold text-gray-700">
-        {commentData.author}
-      </p>
-      <p className="text-sm text-gray-800">
-        {commentData.content}
-      </p>
-      <p className="text-xs text-gray-500 mt-1">
-        {new Date(commentData.created_at).toLocaleDateString()}
-      </p>
-
-      <button
-        onClick={() => setShowReplyForm(!showReplyForm)}
-        className="text-xs text-blue-600 hover:text-blue-800 mt-2 mr-3"
-      >
-        Reply
-      </button>
-
-      <div className="inline-flex items-center gap-1">
-        <input
-          type="text"
-          className="border p-1 rounded text-xs w-20"
-          placeholder="Name"
-          value={likeUsername}
-          onChange={(e) => setLikeUsername(e.target.value)}
-        />
-        <button
-          onClick={handleLike}
-          disabled={liking}
-          className="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
-        >
-          👍 {commentData.like_count || 0}
-        </button>
-      </div>
-
-      {showReplyForm && (
-        <div className="mt-2 p-2 border rounded bg-gray-50">
-          <input
-            type="text"
-            className="w-full border p-1 rounded mb-1 text-xs"
-            placeholder="Your name"
-            value={replyUsername}
-            onChange={(e) => setReplyUsername(e.target.value)}
-          />
-          <textarea
-            className="w-full border p-1 rounded mb-1 text-xs"
-            placeholder="Write a reply..."
-            value={replyContent}
-            onChange={(e) => setReplyContent(e.target.value)}
-            rows="2"
-          />
-          <div className="flex gap-1">
-            <button
-              onClick={handleReply}
-              disabled={submitting}
-              className="bg-blue-600 text-white px-2 py-1 rounded text-xs hover:bg-blue-700 disabled:opacity-50"
-            >
-              {submitting ? "Replying..." : "Reply"}
-            </button>
-            <button
-              onClick={() => setShowReplyForm(false)}
-              className="bg-gray-300 px-2 py-1 rounded text-xs hover:bg-gray-400"
-            >
-              Cancel
-            </button>
-          </div>
+    <div className="flex gap-2.5">
+      <Avatar name={commentData.author} size="h-8 w-8 text-xs" />
+      <div className="min-w-0 flex-1">
+        <div className="rounded-2xl rounded-tl-md bg-slate-50 px-3.5 py-2.5">
+          <p className="text-sm">
+            <span className="font-bold text-slate-800">{commentData.author}</span>{" "}
+            <span className="text-xs text-slate-400">· {timeAgo(commentData.created_at)}</span>
+          </p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{commentData.content}</p>
         </div>
-      )}
+        <div className="mt-1 flex items-center gap-3 px-1">
+          <button onClick={handleLike} disabled={liking} aria-pressed={liked}
+            className={`text-xs font-semibold disabled:opacity-50 ${liked ? "text-indigo-700" : "text-slate-500 hover:text-indigo-700"}`}>
+            👍 {commentData.like_count || 0}
+          </button>
+          <button onClick={() => setShowReplyForm(!showReplyForm)} aria-expanded={showReplyForm}
+            className="text-xs font-semibold text-slate-500 hover:text-indigo-700">Reply</button>
+        </div>
 
-      {comment.replies?.map(reply => (
-        <Comment key={reply.id} comment={reply} postId={postId} onCommentAdded={onCommentAdded} />
-      ))}
+        {showReplyForm && (
+          <form onSubmit={handleReply} className="mt-2 rounded-xl bg-slate-50 p-3">
+            <input type="text" maxLength={60}
+              className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+              placeholder="Your name" value={replyUsername}
+              onChange={(e) => setReplyUsername(e.target.value)} />
+            <textarea maxLength={500}
+              className="mb-2 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+              placeholder="Write a reply…" value={replyContent}
+              onChange={(e) => setReplyContent(e.target.value)} rows="2" />
+            <div className="flex gap-2">
+              <button type="submit" disabled={submitting || !replyContent.trim()}
+                className="rounded-full bg-indigo-600 px-3.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">
+                {submitting ? "Replying…" : "Reply"}
+              </button>
+              <button type="button" onClick={() => setShowReplyForm(false)}
+                className="rounded-full bg-slate-200 px-3.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-300">Cancel</button>
+            </div>
+          </form>
+        )}
+
+        {(commentData.replies || []).length > 0 && (
+          <div className="mt-3 space-y-3 border-l-2 border-indigo-100 pl-3">
+            {commentData.replies.map((reply) => (
+              <Comment key={reply.id} comment={reply} postId={postId} onCommentAdded={onCommentAdded} />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
-
 export default Comment;
