@@ -3,7 +3,7 @@ import axios from "axios";
 // Set REACT_APP_API_BASE in the hosting dashboard when the backend moves.
 const API_BASE =
   process.env.REACT_APP_API_BASE ||
-  "https://playto-community-feed-production.up.railway.app/api";
+  "https://playto-api-v2bt.onrender.com/api";
 
 export const fetchFeed = () => axios.get(`${API_BASE}/feed/`);
 export const createPost = (username, content) =>
